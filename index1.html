@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Yungluv - Coming Soon</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+    <style>
+        /* Set up the main body to cover the entire viewport */
+        body {
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', sans-serif;
+            cursor: default;
+        }
+
+        /* Full-screen canvas for 3D Logo */
+        #three-canvas {
+            position: absolute;
+            top: -2;
+            left: -50;
+            width: 100%;
+            height: 100%;
+            display: block;
+            /* Ensure the canvas is behind the HTML content */
+            z-index: 10;
+        }
+
+        /* Overlay for HTML content (Pushes form to the bottom) */
+        #content-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 20; 
+            display: flex;
+            flex-direction: column;
+            /* CRITICAL CHANGE: Push content to the bottom */
+            justify-content: flex-end; 
+            align-items: center;
+            pointer-events: none;
+            perspective: 1000px; 
+            padding-bottom: 5vh; /* Space from the bottom edge */
+        }
+
+        /* Background container with enhanced quality/darkness */
+        #background-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            background-size: cover; 
+            background-position: center;
+            z-index: 5;
+            transition: background-image 2s ease-in-out, opacity 1s ease-in-out;
+        }
+        
+        /* Corner logo with increased size and new interactive effect */
+        #corner-logo {
+            position: absolute;
+            top: -30px;
+            left: -30px;
+            width: 180px; 
+            height: auto;
+            z-index: 30; 
+            opacity: 0.55;
+            transition: all 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            pointer-events: auto;
+            filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.3));
+        }
+        #corner-logo:hover {
+            opacity: 1;
+            transform: scale(1.05) rotateZ(-1deg);
+            filter: drop-shadow(0 0 15px rgba(255, 255, 255, 0.8));
+        }
+        .notify-button-size {
+            width: 150px; /* SETS THE WIDTH */
+            height: 48px; /* SETS THE HEIGHT */
+            font-size: 0.85rem; 
+            /* Ensures text is centered vertically */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            line-height: 1;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white">
+
+    <script>
+        // Define required Firebase global variables as empty if not present
+        const __app_id = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const __firebase_config = typeof __firebase_config !== 'undefined' ? __firebase_config : '{}';
+        const __initial_auth_token = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : undefined;
+    </script>
+
+    <div id="background-container" style="background-image: url('pum pum life website final back.png');">
+        <div class="absolute inset-0 bg-black opacity-10"></div>
+    </div>
+
+    <img id="corner-logo" src="yungluv-removebg-preview.png" alt="Yungluv Logo">
+
+    <canvas id="three-canvas"></canvas>
+
+    <div id="content-overlay">
+        
+        <div id="content-box" >
+            
+            <div class="pointer-events-auto">
+                <!-- ADD HERE THE ENDPINT -->
+                <form id="notify-me-form" action="https://formspree.io/f/mkgkokyw" method="POST" class="flex flex-col sm:flex-row gap-4 max-w-md mx-auto">
+                    
+                    <input
+                        type="email"
+                        name="email"
+                        placeholder="Enter your email for updates..."
+                        class=" p-3 bg-black bg-opacity-50 backdrop-blur-sm rounded-xl shadow-2xl text-base transition duration-500 max-w-xs w-full mx-auto pointer-events-auto focus:ring-pink-500 focus:border-pink-500 transition duration-300 shadow-inner"
+                        required
+                    />
+                    <button
+                        type="submit"
+                        class="notify-button-size rounded-xl font-semibold text-black bg-white shadow-lg transform hover:scale-[1.02] transition duration-300 ease-in-out hover:bg-gray-200"
+                    >
+                        Notify Me
+                    </button>
+                </form>
+                <p id="form-message" class="mt-4 text-sm text-green-400 opacity-0 transition-opacity duration-300"></p>
+            </div>
+        </div>
+
+        <p class="absolute bottom-1 text-xs text-gray-500 transition duration-500 ease-in-out">
+            Move your mouse around to explore the subtle 3D effect.
+        </p>
+    <!-- Footer -->
+        <footer class="mt-8 pointer-events-auto w-full text-center">
+            <p class="text-xs text-white-900">
+                &copy; <span id="current-year"></span> Yungluv. All rights reserved.
+            </p>
+        </footer>
+    </div>
+    </div>
+    
+    <script>
+    
+    
+        // --- THREE.JS IMPLEMENTATION FOR 3D EFFECT (Background Logo) ---
+
+        let scene, camera, renderer, logoMesh;
+        let mouseX = 0, mouseY = 0;
+        let targetX = 0, targetY = 0;
+        let windowHalfX = window.innerWidth / 2;
+        let windowHalfY = window.innerHeight / 2; 
+
+        /** Initializes the Three.js scene, camera, renderer, and the 3D logo object. */
+        function initThree() {
+            const canvas = document.getElementById('three-canvas');
+
+            // 1. Scene Setup
+            scene = new THREE.Scene();
+
+            // 2. Camera Setup (Perspective Camera for 3D effect)
+            camera = new THREE.PerspectiveCamera(
+                45, // Field of view
+                window.innerWidth / window.innerHeight, // Aspect ratio
+                0.1, // Near clipping plane
+                1000 // Far clipping plane
+            );
+            camera.position.z = 5; // Position the camera back
+
+            // 3. Renderer Setup
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+
+            // 4. Lighting - subtle light for better glow effect
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+            const pointLight = new THREE.PointLight(0xffffff, 2, 100);
+            pointLight.position.set(0, 0, 5);
+            scene.add(pointLight);
+
+            // 5. Logo Loading and Mesh Creation for 3D effect (center of screen)
+            const textureLoader = new THREE.TextureLoader();
+            textureLoader.load(
+                'yungluv-removebg-preview.png', // Logo Monogram
+                function(texture) {
+                    const material = new THREE.MeshBasicMaterial({
+                        map: texture,
+                        color: 0xffffff,
+                        transparent: true,
+                        alphaTest: 0.1,
+                        side: THREE.DoubleSide
+                    });
+
+                    const aspect = texture.image.width / texture.image.height;
+                    const geometry = new THREE.PlaneGeometry(2 * aspect, 2);
+                    
+                    logoMesh = new THREE.Mesh(geometry, material);
+
+                    const glowMaterial = new THREE.MeshBasicMaterial({
+                        color: 0xffffff,
+                        transparent: true,
+                        opacity: 0.2,
+                        blending: THREE.AdditiveBlending,
+                        map: texture,
+                        alphaTest: 0.1,
+                        side: THREE.DoubleSide
+                    });
+                    const glowMesh = new THREE.Mesh(geometry, glowMaterial);
+                    glowMesh.scale.set(1.1, 1.1, 1.1);
+                    logoMesh.add(glowMesh);
+
+                    scene.add(logoMesh);
+                },
+                undefined, // onProgress
+                // Fallback: Log error but do not add a visible mesh
+                function(err) {
+                    console.error('ERROR: Could not load 3D logo texture for Three.js. Falling back to text only.', err);
+                    logoMesh = null;
+                }
+            );
+        }
+
+        /** Handles window resizing to keep the scene full screen and maintain aspect ratio. */
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            windowHalfX = window.innerWidth / 2;
+            windowHalfY = window.innerHeight / 2;
+        }
+
+        /** Main animation loop for continuous, smooth updates. */
+        // function animateThree() {
+        //     requestAnimationFrame(animateThree);
+
+        //     // Smoothly interpolate the target rotation values
+        //     targetX += (mouseX - targetX) * 0.05;
+        //     targetY += (mouseY - targetY) * 0.05;
+
+        //     if (logoMesh) {
+        //         // Apply subtle rotation to the logo based on mouse movement
+        //         logoMesh.rotation.y = targetX * 0.8;
+        //         logoMesh.rotation.x = targetY * 0.8;
+                
+        //         // Add a very slow, continuous rotation for subtle movement
+        //         logoMesh.rotation.z += 0.001;
+        //     }
+
+        //     renderer.render(scene, camera);
+        // }
+
+        // --- GSAP IMPLEMENTATION FOR CINEMATIC ENTRANCE AND PARALLAX ---
+
+        /** Initializes the mouse listener for parallax and the GSAP entrance animation. */
+        function initGSAP() {
+            const contentBox = document.getElementById('content-box');
+            
+            // 1. GSAP Cinematic Entrance
+            gsap.timeline()
+                .from("#corner-logo", { opacity: 0, duration: 1.5, ease: "power2.out" }, 0)
+                .from("#content-box", { opacity: 0, y: 50, duration: 1, ease: "power3.out" }, 0.5);
+
+            // 2. GSAP Parallax Effect (applied to the content box)
+            const mapRange = (value, inMin, inMax, outMin, outMax) => {
+                return ((value - inMin) * (outMax - outMin)) / (inMax - inMin) + outMin;
+            };
+
+            document.addEventListener('mousemove', (e) => {
+                const centerXPct = mapRange(e.clientX, 0, window.innerWidth, -1, 1);
+                const centerYPct = mapRange(e.clientY, 0, window.innerHeight, -1, 1);
+
+                // --- Parallax for HTML Content (GSAP controlled for smoothness) ---
+                const depth = 35; // How much the element moves (35px)
+                const rotate = 2; // How much the element rotates (2 degrees)
+
+                gsap.to(contentBox, {
+                    duration: 1.5,
+                    x: centerXPct * depth,
+                    y: centerYPct * depth,
+                    rotationY: centerXPct * rotate,
+                    rotationX: -centerYPct * rotate,
+                    ease: "power2.out",
+                });
+                
+                // Update Three.js mouse values for the 3D logo
+                mouseX = centerXPct * 0.5;
+                mouseY = centerYPct * 0.5;
+            });
+            
+            // 3. Handle touch devices for parallax
+            document.addEventListener('touchmove', (e) => {
+                if (e.touches.length === 1) {
+                    const centerXPct = mapRange(e.touches[0].pageX, 0, window.innerWidth, -1, 1);
+                    const centerYPct = mapRange(e.touches[0].pageY, 0, window.innerHeight, -1, 1);
+
+                    const depth = 35; 
+                    const rotate = 2;
+
+                    gsap.to(contentBox, {
+                        duration: 1.5,
+                        x: centerXPct * depth,
+                        y: centerYPct * depth,
+                        rotationY: centerXPct * rotate,
+                        rotationX: -centerYPct * rotate,
+                        ease: "power2.out",
+                    });
+                    
+                    mouseX = centerXPct * 0.5;
+                    mouseY = centerYPct * 0.5;
+                }
+            }, { passive: false });
+        }
+
+
+        // --- Page Load Initialization ---
+        window.onload = function () {
+            // Initialize 3D scene
+            initThree();
+            animateThree();
+            
+            // Initialize GSAP animations and listeners
+            try {
+                if (typeof gsap !== 'undefined') {
+                    initGSAP();
+                } else {
+                    console.warn("GSAP not loaded. Cinematic effects disabled, but content remains visible.");
+                }
+            } catch (e) {
+                console.error("Error initializing GSAP:", e);
+            }
+
+            window.addEventListener('resize', onWindowResize, false);
+
+
+            // --- Form Submission Handling ---
+            const form = document.getElementById('notify-me-form');
+            const formMessage = document.getElementById('form-message');
+
+            form.addEventListener('submit', async function(event) {
+                event.preventDefault(); 
+
+                const emailInput = form.querySelector('input[name="email"]');
+                const email = emailInput.value;
+
+                if (!email) {
+                    formMessage.textContent = 'Please enter your email address.';
+                    formMessage.classList.remove('text-green-400');
+                    formMessage.classList.add('text-red-400', 'opacity-100');
+                    return;
+                }
+
+                // Placeholder for success message
+                console.log(`Email submitted: ${email}`);
+                formMessage.textContent = 'Thank you for your interest! We will notify you soon.';
+                formMessage.classList.remove('text-red-400', 'opacity-0');
+                formMessage.classList.add('text-green-400', 'opacity-100');
+                emailInput.value = ''; 
+
+                // Optional: Hide message after a few seconds
+                setTimeout(() => {
+                    formMessage.classList.remove('opacity-100');
+                    formMessage.classList.add('opacity-0');
+                }, 5000);
+            });
+        }
+    </script>
+</body>
+</html>
